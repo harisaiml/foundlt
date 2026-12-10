@@ -1,0 +1,51 @@
+# FoundIt
+
+A focused lost-and-found platform that helps people reconnect lost items with the people who found them.
+
+## What it does
+
+- **Report an item** — mark it `Lost` or `Found`, add title, category, description, location, date, and an optional photo.
+- **Browse reports** — filter by type/category, search title/description/location, with empty/loading/error states.
+- **Item detail** — view a report and its photo; contact details are never exposed publicly.
+- **AI possible-match suggestions** — for a lost report, compare against found reports (and vice versa) using NVIDIA Nemotron, returning top candidates with a confidence band and cautious explanation, labeled "Possible match — verify with the reporter."
+- **Safe contact/claim handoff** — request contact via email/SMS without revealing private details.
+
+## Tech stack
+
+- React + Vite + TypeScript
+- Tailwind CSS + Framer Motion (Motion UI)
+- Lucide icons
+- Supabase Postgres + Supabase Storage (report images)
+- NVIDIA Nemotron (server-side matching; never called from the browser)
+- Deploy: Vercel
+
+## Supabase features used (2+)
+
+1. **Postgres Database** — `reports` table (+ optional `match_suggestions`, `claims`) with Row Level Security.
+2. **Storage** — `report-images` bucket for uploads (5 MB max, images only).
+
+## Local development
+
+1. Copy `.env.example` to `.env` and fill in your Supabase URL and anon key:
+   ```
+   cp .env.example .env
+   ```
+2. Run the migration in `supabase/migrations/001_initial_schema.sql` in the Supabase SQL Editor.
+3. Create a Storage bucket named `report-images` (images only, 5 MB max).
+4. Install and run:
+   ```
+   npm install
+   npm run dev
+   ```
+
+The app runs on `http://localhost:5173`.
+
+## Matching (Nemotron)
+
+Set `NVIDIA_API_KEY` in your deployment environment to enable real Nemotron matching. Without a key, the app uses a clearly labeled heuristic fallback (not AI) so the demo still works.
+
+## Project notes
+
+Built for a 90-minute hackathon. Git history shows feature-by-feature commits per `AGENTS.md`, which is the source of truth for scope, architecture, security, and workflow.
+
+See `AGENTS.md` for the full product definition, MVP scope, security rules, and Git workflow.
