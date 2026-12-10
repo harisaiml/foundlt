@@ -17,6 +17,17 @@ interface StoredMatch extends MatchSuggestion {
   review_status: "pending" | "confirmed" | "rejected";
 }
 
+interface SavedMatchRow {
+  id: string;
+  lost_report_id: string;
+  found_report_id: string;
+  score_band: ConfidenceBand;
+  explanation: string;
+  source: "ai" | "heuristic";
+  lost_owner_review: "pending" | "confirmed" | "rejected";
+  found_owner_review: "pending" | "confirmed" | "rejected";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY;
@@ -175,18 +186,24 @@ export default async function handler(req: Request): Promise<Response> {
   const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
   const lostReportId = report.report_type === "lost" ? reportId : null;
   const foundReportId = report.report_type === "found" ? reportId : null;
-  const records = matches.map((match) => ({
-    lost_report_id: lostReportId ?? match.candidate_report_id,
-    found_report_id: foundReportId ?? match.candidate_report_id,
-    score_band: match.confidence,
-    explanation: match.reason,
-    source: aiUsed ? "ai" : "heuristic",
-  }));
-  const { data: saved, error: saveError } = await admin.from("match_suggestions")
-    .upsert(records, { onConflict: "lost_report_id,found_report_id" })
-    .select("id,lost_report_id,found_report_id,score_band,explanation,source,lost_owner_review,found_owner_review");
-  if (saveError) return jsonError("Unable to save match suggestions. Apply migration 004 first.", 503);
-  const output: (StoredMatch & { candidate: CandidateReport | undefined })[] = (saved ?? []).map((row) => {
+  const saved: SavedMatchRow[] = [];
+  for (const match of matches) {
+    const lostId = lostReportId ?? match.candidate_report_id;
+    const foundId = foundReportId ?? match.candidate_report_id;
+    const { data: existing, error: lookupError } = await admin.from("match_suggestions")
+      .select("id").eq("lost_report_id", lostId).eq("found_report_id", foundId)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (lookupError) return jsonError("Unable to load existing suggestions. Apply migration 004 first.", 503);
+    const values = { score_band: match.confidence, explanation: match.reason, source: aiUsed ? "ai" : "heuristic" };
+    const result = existing
+      ? await admin.from("match_suggestions").update(values).eq("id", existing.id)
+        .select("id,lost_report_id,found_report_id,score_band,explanation,source,lost_owner_review,found_owner_review").single()
+      : await admin.from("match_suggestions").insert({ ...values, lost_report_id: lostId, found_report_id: foundId })
+        .select("id,lost_report_id,found_report_id,score_band,explanation,source,lost_owner_review,found_owner_review").single();
+    if (result.error) return jsonError("Unable to save match suggestions. Apply migration 004 first.", 503);
+    saved.push(result.data as SavedMatchRow);
+  }
+  const output: (StoredMatch & { candidate: CandidateReport | undefined })[] = saved.map((row) => {
     const candidateId = report.report_type === "lost" ? row.found_report_id : row.lost_report_id;
     const review = report.report_type === "lost" ? row.lost_owner_review : row.found_owner_review;
     return {

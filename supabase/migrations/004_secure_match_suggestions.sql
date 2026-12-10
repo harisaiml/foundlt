@@ -7,20 +7,8 @@ alter table public.match_suggestions
   add column if not exists found_owner_review text not null default 'pending'
     check (found_owner_review in ('pending', 'confirmed', 'rejected'));
 
--- Remove duplicate legacy pairs before adding the unique key used by server upserts.
-with ranked as (
-  select id, row_number() over (
-    partition by lost_report_id, found_report_id
-    order by created_at desc, id desc
-  ) as position
-  from public.match_suggestions
-  where lost_report_id is not null and found_report_id is not null
-)
-delete from public.match_suggestions m
-using ranked r
-where m.id = r.id and r.position > 1;
-
-create unique index if not exists match_suggestions_report_pair_uidx
+-- Keep legacy rows intact; the server reuses the newest row for a pair.
+create index if not exists match_suggestions_report_pair_idx
   on public.match_suggestions (lost_report_id, found_report_id);
 
 drop policy if exists "Match suggestions are viewable by everyone" on public.match_suggestions;
