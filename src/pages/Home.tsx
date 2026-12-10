@@ -23,6 +23,7 @@ const ITEM_CATEGORIES = [
   "Bicycle",
   "Other",
 ];
+const PAGE_SIZE = 12;
 
 const itemIcon: Record<string, React.ReactNode> = {
   Bag: <span className="text-sm">👜</span>,
@@ -47,16 +48,28 @@ export default function Home() {
   const [filterType, setFilterType] = useState<"all" | "lost" | "found">("all");
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
+  const [page, setPage] = useState(0);
+  const [reportCount, setReportCount] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const requestVersion = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     void loadReports();
     return () => {
       requestVersion.current += 1;
     };
-  }, [filterType, filterCategory, search]);
+  }, [filterType, filterCategory, debouncedSearch, locationFilter, dateFrom, dateTo, sort, page]);
 
   useEffect(() => {
     if (searchParams.get("focus") !== "search") return;
@@ -70,54 +83,36 @@ export default function Home() {
     const currentRequest = ++requestVersion.current;
     setLoading(true);
     setError(null);
-    const { data, error } = await listReports({
-      report_type: filterType === "all" ? undefined : filterType,
-      category: filterCategory === "all" ? undefined : filterCategory,
-      search: search || undefined,
-    });
-    if (currentRequest !== requestVersion.current) return;
-    if (error) {
-      setError(error.message);
-    } else {
-      setReports(data ?? []);
+    try {
+      const { data, count, error } = await listReports({
+        report_type: filterType === "all" ? undefined : filterType,
+        category: filterCategory === "all" ? undefined : filterCategory,
+        search: debouncedSearch || undefined,
+        location: locationFilter || undefined,
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
+        sort,
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      });
+      if (currentRequest !== requestVersion.current) return;
+      if (error) {
+        setError(error.message);
+      } else {
+        setReports(data);
+        setReportCount(count);
+        if (page > 0 && data.length === 0 && count <= page * PAGE_SIZE) {
+          setPage(Math.max(0, Math.ceil(count / PAGE_SIZE) - 1));
+        }
+      }
+    } catch (err) {
+      if (currentRequest === requestVersion.current) {
+        setError(err instanceof Error ? err.message : "Unable to load reports.");
+      }
+    } finally {
+      if (currentRequest === requestVersion.current) setLoading(false);
     }
-    setLoading(false);
   }
-
-  if (loading) {
-    return (
-      <div className="max-w-6xl mx-auto px-4 py-12">
-        <HomeHeader />
-        <div className="mt-8 flex items-center justify-center h-64">
-          <motion.div animate={{ opacity: [0, 1, 0], scale: [0.95, 1, 0.95] }} transition={{ repeat: Infinity, duration: 1.5 }} className="h-8 w-8 rounded-full border-3 border-brand-200 border-t-brand-600 animate-spin" />
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="max-w-6xl mx-auto px-4 py-12">
-        <HomeHeader />
-        <div className="mt-8 text-center p-8 rounded-xl border border-dashed border-slate-200 bg-slate-50">
-          <p className="text-sm text-slate-500 mb-2">Unable to load reports</p>
-          <p className="text-sm text-slate-700 mb-4">{error}</p>
-          <Button onClick={loadReports}>Try again</Button>
-        </div>
-      </div>
-    );
-  }
-
-  const filtered = reports.filter((r) => {
-    const byType = filterType === "all" || r.report_type === filterType;
-    const byCat = filterCategory === "all" || r.category === filterCategory;
-    const bySearch =
-      !search ||
-      r.title.toLowerCase().includes(search.toLowerCase()) ||
-      r.description.toLowerCase().includes(search.toLowerCase()) ||
-      r.location_text.toLowerCase().includes(search.toLowerCase());
-    return byType && byCat && bySearch;
-  });
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -127,14 +122,37 @@ export default function Home() {
         filterType={filterType}
         filterCategory={filterCategory}
         search={search}
+        location={locationFilter}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        sort={sort}
         searchInputRef={searchInputRef}
-        onTypeChange={setFilterType}
-        onCategoryChange={setFilterCategory}
-        onSearchChange={setSearch}
+        onTypeChange={(value) => { setFilterType(value); setPage(0); }}
+        onCategoryChange={(value) => { setFilterCategory(value); setPage(0); }}
+        onSearchChange={(value) => { setSearch(value); setPage(0); }}
+        onLocationChange={(value) => { setLocationFilter(value); setPage(0); }}
+        onDateFromChange={(value) => { setDateFrom(value); setPage(0); }}
+        onDateToChange={(value) => { setDateTo(value); setPage(0); }}
+        onSortChange={(value) => { setSort(value); setPage(0); }}
       />
       <div className="mt-8">
-        <ReportsList reports={filtered} />
+        {error ? (
+          <div className="text-center p-8 rounded-xl border border-dashed border-slate-200 bg-slate-50" role="alert">
+            <p className="text-sm text-slate-500 mb-2">Unable to load reports</p>
+            <p className="text-sm text-slate-700 mb-4">{error}</p>
+            <Button onClick={() => void loadReports()}>Try again</Button>
+          </div>
+        ) : loading ? (
+          <div className="flex h-48 items-center justify-center text-sm text-slate-500" role="status">Loading reports…</div>
+        ) : <ReportsList reports={reports} />}
       </div>
+      {!error && reportCount > PAGE_SIZE && (
+        <div className="mt-6 flex items-center justify-between gap-4" aria-label="Report pages">
+          <Button type="button" variant="outline" disabled={page === 0 || loading} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button>
+          <p className="text-sm text-slate-500">{page * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE + reports.length, reportCount)} of {reportCount}</p>
+          <Button type="button" variant="outline" disabled={(page + 1) * PAGE_SIZE >= reportCount || loading} onClick={() => setPage((current) => current + 1)}>Next</Button>
+        </div>
+      )}
       <CreateShortcuts />
     </div>
   );
@@ -155,18 +173,34 @@ function FiltersBar({
   filterType,
   filterCategory,
   search,
+  location,
+  dateFrom,
+  dateTo,
+  sort,
   searchInputRef,
   onTypeChange,
   onCategoryChange,
   onSearchChange,
+  onLocationChange,
+  onDateFromChange,
+  onDateToChange,
+  onSortChange,
 }: {
   filterType: "all" | "lost" | "found";
   filterCategory: string;
   search: string;
+  location: string;
+  dateFrom: string;
+  dateTo: string;
+  sort: "newest" | "oldest";
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   onTypeChange: (v: "all" | "lost" | "found") => void;
   onCategoryChange: (v: string) => void;
   onSearchChange: (v: string) => void;
+  onLocationChange: (v: string) => void;
+  onDateFromChange: (v: string) => void;
+  onDateToChange: (v: string) => void;
+  onSortChange: (v: "newest" | "oldest") => void;
 }) {
   return (
     <div className="flex flex-wrap gap-3 md:flex-nowrap md:overflow-x-auto md:pb-2 md:scrollbar-hide">
@@ -216,6 +250,14 @@ function FiltersBar({
           ))}
         </select>
       </div>
+
+      <input aria-label="Filter by location" value={location} onChange={(event) => onLocationChange(event.target.value)} placeholder="Location" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
+      <label className="flex items-center gap-2 text-xs text-slate-500">From<input aria-label="Date from" type="date" value={dateFrom} onChange={(event) => onDateFromChange(event.target.value)} className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-700" /></label>
+      <label className="flex items-center gap-2 text-xs text-slate-500">To<input aria-label="Date to" type="date" value={dateTo} onChange={(event) => onDateToChange(event.target.value)} className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-700" /></label>
+      <select aria-label="Sort reports" value={sort} onChange={(event) => onSortChange(event.target.value as "newest" | "oldest")} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+      </select>
 
       <div className="relative flex-1 min-w-[200px]">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />

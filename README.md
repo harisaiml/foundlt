@@ -7,6 +7,7 @@ A focused lost-and-found platform that helps people reconnect lost items with th
 - **Report an item** — mark it `Lost` or `Found`, add title, category, description, location, date, and an optional photo.
 - **Browse reports** — filter by type/category, search title/description/location, with empty/loading/error states.
 - **Item detail** — view a report and its photo; contact details are never exposed publicly.
+- **My reports** — sign in to view your lost/found reports, update profile name, edit, close, or delete your reports.
 - **AI possible-match suggestions** — for a lost report, compare against found reports (and vice versa) using NVIDIA Nemotron, returning top candidates with a confidence band and cautious explanation, labeled "Possible match — verify with the reporter."
 - **Safe contact/claim handoff** — request contact via email/SMS without revealing private details.
 

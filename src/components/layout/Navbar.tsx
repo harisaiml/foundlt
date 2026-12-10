@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useState } from "react";
-import { Search, LayoutDashboard, PlusCircle, Mail } from "lucide-react";
+import { Search, LayoutDashboard, PlusCircle, Mail, UserRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { signOut } from "@/services/auth";
 
@@ -16,6 +16,9 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const [authError, setAuthError] = useState<string | null>(null);
+  const visibleNavItems = user
+    ? [...navItems, { href: "/dashboard", label: "My reports", icon: UserRound }]
+    : navItems;
 
   async function handleSignOut() {
     setAuthError(null);
@@ -43,14 +46,13 @@ export default function Navbar() {
           </Link>
 
           <div className="hidden md:flex items-center gap-1">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.href;
               return (
                 <Link
                   key={item.href}
                   to={item.href}
-                  onClick={() => {}}
                   className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                     isActive
                       ? "bg-brand-50 text-brand-600"

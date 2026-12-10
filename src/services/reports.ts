@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import type { Report, NewReportInput } from "@/types";
 import { validateImageFile, validateReport } from "@/lib/validation";
+import { type SupabaseClient } from "@supabase/supabase-js";
 
 const PUBLIC_REPORT_FIELDS = "id,report_type,title,category,description,location_text,incident_date,image_path,status,created_at,updated_at";
 
@@ -17,8 +18,6 @@ export interface UpdateReportInput extends NewReportInput {
   remove_image: boolean;
 }
 
-import { type SupabaseClient } from "@supabase/supabase-js";
-
 function getClient(): SupabaseClient {
   if (!supabase) {
     throw new ReportsServiceError(
@@ -32,20 +31,30 @@ export async function listReports({
   report_type,
   category,
   search,
+  location,
+  date_from,
+  date_to,
+  sort = "newest",
   limit = 50,
+  offset = 0,
 }: {
   report_type?: "lost" | "found" | "all";
   category?: string;
   search?: string;
+  location?: string;
+  date_from?: string;
+  date_to?: string;
+  sort?: "newest" | "oldest";
   limit?: number;
-}): Promise<{ data: Report[]; error: ReportsServiceError | null }> {
+  offset?: number;
+}): Promise<{ data: Report[]; count: number; error: ReportsServiceError | null }> {
   const client = getClient();
   try {
     let query = client
       .from("reports")
-      .select(PUBLIC_REPORT_FIELDS)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+      .select(PUBLIC_REPORT_FIELDS, { count: "exact" })
+      .order("created_at", { ascending: sort === "oldest" })
+      .range(offset, offset + limit - 1);
 
     if (report_type && report_type !== "all") {
       query = query.eq("report_type", report_type);
@@ -53,6 +62,11 @@ export async function listReports({
     if (category) {
       query = query.eq("category", category);
     }
+    if (date_from) query = query.gte("incident_date", date_from);
+    if (date_to) query = query.lte("incident_date", date_to);
+
+    const safeLocation = location?.trim().slice(0, 120).replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
+    if (safeLocation) query = query.ilike("location_text", `%${safeLocation}%`);
     if (search) {
       const safeSearch = search
         .trim()
@@ -67,18 +81,55 @@ export async function listReports({
       }
     }
 
-    const { data, error } = await query;
+    const { data, error, count } = await query;
 
     if (error) throw new ReportsServiceError(error.message);
-    return { data: (data as Report[]) ?? [], error: null };
+    return { data: (data as Report[]) ?? [], count: count ?? data?.length ?? 0, error: null };
   } catch (err) {
-    if (err instanceof ReportsServiceError) return { data: [], error: err };
+    if (err instanceof ReportsServiceError) return { data: [], count: 0, error: err };
     return {
       data: [],
+      count: 0,
       error: new ReportsServiceError(
         err instanceof Error ? err.message : "Unknown error",
         err instanceof ReportsServiceError ? err.status : undefined,
       ),
+    };
+  }
+}
+
+export async function listOwnedReports({
+  report_type,
+  status,
+  limit = 20,
+  offset = 0,
+}: { report_type?: "lost" | "found"; status?: "active" | "closed"; limit?: number; offset?: number } = {}): Promise<{
+  data: Report[];
+  count: number;
+  error: ReportsServiceError | null;
+}> {
+  const client = getClient();
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) throw new ReportsServiceError(authError.message);
+    if (!authData.user) throw new ReportsServiceError("Sign in to view your reports.", 401);
+    let query = client
+      .from("reports")
+      .select(PUBLIC_REPORT_FIELDS, { count: "exact" })
+      .eq("user_id", authData.user.id)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (report_type) query = query.eq("report_type", report_type);
+    if (status === "active") query = query.neq("status", "closed");
+    else if (status === "closed") query = query.eq("status", "closed");
+    const { data, error, count } = await query;
+    if (error) throw new ReportsServiceError(error.message);
+    return { data: (data as Report[]) ?? [], count: count ?? data?.length ?? 0, error: null };
+  } catch (err) {
+    return {
+      data: [],
+      count: 0,
+      error: err instanceof ReportsServiceError ? err : new ReportsServiceError(err instanceof Error ? err.message : "Could not load your reports."),
     };
   }
 }

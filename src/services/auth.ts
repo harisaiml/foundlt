@@ -39,3 +39,11 @@ export async function updatePassword(password: string) {
   const { error } = await getClient().auth.updateUser({ password });
   if (error) throw error;
 }
+
+export async function updateFullName(name: string) {
+  const fullName = name.trim();
+  if (!fullName || fullName.length > 100) throw new Error("Name must be between 1 and 100 characters.");
+  const { data, error } = await getClient().auth.updateUser({ data: { full_name: fullName } });
+  if (error) throw error;
+  return data.user;
+}
