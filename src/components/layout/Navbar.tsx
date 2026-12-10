@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Search, LayoutDashboard, PlusCircle, Mail } from "lucide-react";
 
@@ -10,6 +10,7 @@ const navItems = [
 
 export default function Navbar() {
   const location = useLocation();
+  const navigate = useNavigate();
 
   return (
     <motion.nav
@@ -50,7 +51,7 @@ export default function Navbar() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">
+            <button onClick={() => navigate("/?focus=search")} className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">
               <Search className="h-4 w-4" /> Search
             </button>
             <Link to="/create">

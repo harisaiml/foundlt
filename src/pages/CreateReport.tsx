@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { ArrowLeft, Image as ImageIcon, AlertTriangle, CheckCircle } from "lucide-react";
 import { createReport } from "@/services/reports";
 import { validateReport, validateImageFile, CATEGORIES } from "@/lib/validation";
@@ -9,7 +9,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 
 export default function CreateReport() {
   const navigate = useNavigate();
-  const { type } = useParams();
+  const [searchParams] = useSearchParams();
 
   const [form, setForm] = useState<{
     report_type: "lost" | "found";
@@ -19,7 +19,7 @@ export default function CreateReport() {
     location_text: string;
     incident_date: string;
   }>({
-    report_type: (type === "found" ? "found" : "lost") as "lost" | "found",
+    report_type: searchParams.get("type") === "found" ? "found" : "lost",
     title: "",
     category: "",
     description: "",
@@ -31,6 +31,12 @@ export default function CreateReport() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
 
   const fields = [
     { key: "title", label: "Item title", placeholder: "e.g. Navy backpack", type: "text" },
@@ -240,7 +246,7 @@ export default function CreateReport() {
             <Button type="submit" variant="primary" disabled={submitting} loading={submitting} className="flex-1">
               Publish report
             </Button>
-            <Button variant="outline" onClick={() => navigate("/")} disabled={submitting}>
+            <Button type="button" variant="outline" onClick={() => navigate("/")} disabled={submitting}>
               Cancel
             </Button>
           </div>

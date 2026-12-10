@@ -36,7 +36,7 @@ interface NemotronRequest {
 
 const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
 const NVIDIA_BASE_URL = process.env.NVIDIA_BASE_URL ?? "https://integrate.api.nvidia.com/v1";
-const NVIDIA_MODEL = process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-4-340b-reward";
+const NVIDIA_MODEL = process.env.NVIDIA_NEMOTRON_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b";
 
 const ALLOWED_CONFIDENCE: ConfidenceBand[] = ["low", "medium", "high"];
 
@@ -176,6 +176,7 @@ ${candidateList}`;
       ],
       temperature: 0.2,
       max_tokens: 600,
+      stream: false,
       response_format: { type: "json_object" },
     };
 

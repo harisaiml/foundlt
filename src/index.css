@@ -1,5 +1,28 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-brand-50: var(--color-teal-50);
+  --color-brand-100: var(--color-teal-100);
+  --color-brand-200: var(--color-teal-200);
+  --color-brand-400: var(--color-teal-400);
+  --color-brand-500: var(--color-teal-500);
+  --color-brand-600: var(--color-teal-600);
+  --color-brand-700: var(--color-teal-700);
+  --color-brand-900: var(--color-teal-900);
+  --color-lost-50: var(--color-amber-50);
+  --color-lost-100: var(--color-amber-100);
+  --color-lost-200: var(--color-amber-200);
+  --color-lost-500: var(--color-amber-500);
+  --color-lost-600: var(--color-amber-600);
+  --color-lost-700: var(--color-amber-700);
+  --color-found-50: var(--color-emerald-50);
+  --color-found-100: var(--color-emerald-100);
+  --color-found-200: var(--color-emerald-200);
+  --color-found-500: var(--color-emerald-500);
+  --color-found-600: var(--color-emerald-600);
+  --color-found-700: var(--color-emerald-700);
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -16,15 +39,15 @@
   }
 
   .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-500;
+    @apply inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-500;
   }
 
   .btn-outline {
-    @apply btn bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 focus:ring-brand-500;
+    @apply inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 focus:ring-brand-500;
   }
 
   .btn-ghost {
-    @apply btn text-slate-600 hover:bg-slate-100 focus:ring-slate-400;
+    @apply inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none text-slate-600 hover:bg-slate-100 focus:ring-slate-400;
   }
 
   .badge {
@@ -32,11 +55,11 @@
   }
 
   .badge-lost {
-    @apply badge bg-lost-50 text-lost-600 border border-lost-200;
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-lost-50 text-lost-600 border border-lost-200;
   }
 
   .badge-found {
-    @apply badge bg-found-50 text-found-600 border border-found-200;
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-found-50 text-found-600 border border-found-200;
   }
 
   .card {

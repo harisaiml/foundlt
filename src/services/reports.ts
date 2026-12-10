@@ -47,9 +47,17 @@ export async function listReports({
       query = query.eq("category", category);
     }
     if (search) {
-      query = query.or(
-        `title.ilike.%${search}%,description.ilike.%${search}%,location_text.ilike.%${search}%`,
-      );
+      const safeSearch = search
+        .trim()
+        .slice(0, 120)
+        .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (safeSearch) {
+        query = query.or(
+          `title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%,location_text.ilike.%${safeSearch}%`,
+        );
+      }
     }
 
     const { data, error } = await query;
@@ -103,10 +111,13 @@ export async function createReport(input: NewReportInput): Promise<{
     let image_path: string | null = null;
 
     if (input.image_file) {
-      const fileName = `${crypto.randomUUID()}-${input.image_file.name.replace(
-        /\s+/g,
-        "_",
-      )}`;
+      const extensionByType: Record<string, string> = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+      };
+      const fileName = `${crypto.randomUUID()}.${extensionByType[input.image_file.type] ?? "img"}`;
       const { data: uploadData, error: uploadError } = await client.storage
         .from("report-images")
         .upload(fileName, input.image_file, {

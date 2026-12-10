@@ -37,13 +37,18 @@ export function isValidCategory(value: string): value is Category {
 }
 
 export function validateIncidentDate(value: string): boolean {
-  if (!value) return false;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) return false;
+
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  // Must not be in the future
-  return date <= today;
+  const todayText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  return value <= todayText;
 }
 
 export interface ValidateReportResult {

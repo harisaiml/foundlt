@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Search, Plus, MessageSquare, MapPin, Clock } from "lucide-react";
 import { listReports } from "@/services/reports";
@@ -46,12 +47,27 @@ export default function Home() {
   const [filterType, setFilterType] = useState<"all" | "lost" | "found">("all");
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
-    loadReports();
+    void loadReports();
+    return () => {
+      requestVersion.current += 1;
+    };
   }, [filterType, filterCategory, search]);
 
+  useEffect(() => {
+    if (searchParams.get("focus") !== "search") return;
+    searchInputRef.current?.focus();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("focus");
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   async function loadReports() {
+    const currentRequest = ++requestVersion.current;
     setLoading(true);
     setError(null);
     const { data, error } = await listReports({
@@ -59,6 +75,7 @@ export default function Home() {
       category: filterCategory === "all" ? undefined : filterCategory,
       search: search || undefined,
     });
+    if (currentRequest !== requestVersion.current) return;
     if (error) {
       setError(error.message);
     } else {
@@ -110,6 +127,7 @@ export default function Home() {
         filterType={filterType}
         filterCategory={filterCategory}
         search={search}
+        searchInputRef={searchInputRef}
         onTypeChange={setFilterType}
         onCategoryChange={setFilterCategory}
         onSearchChange={setSearch}
@@ -137,6 +155,7 @@ function FiltersBar({
   filterType,
   filterCategory,
   search,
+  searchInputRef,
   onTypeChange,
   onCategoryChange,
   onSearchChange,
@@ -144,6 +163,7 @@ function FiltersBar({
   filterType: "all" | "lost" | "found";
   filterCategory: string;
   search: string;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
   onTypeChange: (v: "all" | "lost" | "found") => void;
   onCategoryChange: (v: string) => void;
   onSearchChange: (v: string) => void;
@@ -200,6 +220,8 @@ function FiltersBar({
       <div className="relative flex-1 min-w-[200px]">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
         <input
+          id="report-search"
+          ref={searchInputRef}
           type="text"
           placeholder="Search title, description, location…"
           value={search}

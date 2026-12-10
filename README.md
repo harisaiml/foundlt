@@ -42,7 +42,9 @@ The app runs on `http://localhost:5173`.
 
 ## Matching (Nemotron)
 
-Set `NVIDIA_API_KEY` in your deployment environment to enable real Nemotron matching. Without a key, the app uses a clearly labeled heuristic fallback (not AI) so the demo still works.
+Set the server-side `NVIDIA_API_KEY` in your Vercel project environment to enable Nemotron matching. For local API development, use `vercel dev` and provide the key through Vercel's local environment configuration. Never use a `VITE_` prefix for this secret. Without a key, the app uses a clearly labeled heuristic fallback (not AI) so the demo still works. The default model is `nvidia/nemotron-3.5-bolt-e4b`; override it with `NVIDIA_NEMOTRON_MODEL` when needed.
+
+For Vercel, configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and the server-only `NVIDIA_API_KEY` in Project Settings → Environment Variables. Mark `NVIDIA_API_KEY` as a Secret. Client-side routes are rewritten to `index.html` so report detail links work when opened directly.
 
 ## Project notes
 
