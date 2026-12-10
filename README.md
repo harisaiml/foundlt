@@ -31,11 +31,10 @@ A focused lost-and-found platform that helps people reconnect lost items with th
    ```
    cp .env.example .env
    ```
-2. Run `supabase/migrations/001_initial_schema.sql` in the Supabase SQL Editor.
-3. Ensure a private Storage bucket named `report-images` exists, then run `002_auth_ownership.sql` and `003_private_report_images.sql` in order. The third migration sets the bucket to private and enforces image MIME types and the 5 MB size limit.
-4. Run `supabase/migrations/004_secure_match_suggestions.sql` to enable private, persisted suggestions and owner review states.
-5. Run `supabase/migrations/005_private_claim_handoff.sql` for requester/owner-only in-app claims.
-6. Install and run:
+2. For a new Supabase project, run `supabase/migrations/001_initial_schema.sql`. For an existing project, inspect its tables, policies, and migration history first; do not rerun the bootstrap SQL blindly.
+3. Ensure the `report-images` bucket exists. After confirming the current policy state, apply `002_auth_ownership.sql` and `003_private_report_images.sql` in order. The third migration sets the bucket to private and enforces image MIME types and the 5 MB size limit.
+4. Apply `004_secure_match_suggestions.sql` to enable private, persisted suggestions and owner review states, then `005_private_claim_handoff.sql` for requester/owner-only in-app claims.
+5. Install and run:
    ```
    npm install
    npm run dev
