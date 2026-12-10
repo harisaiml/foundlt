@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Image as ImageIcon, MapPin, Clock, ShieldCheck, Mail, Phone } from "lucide-react";
-import { getReport, getImageUrl } from "@/services/reports";
+import { ArrowLeft, Image as ImageIcon, MapPin, Clock, ShieldCheck, Pencil, Trash2, Sparkles } from "lucide-react";
+import { deleteReport, getReport, getImageUrl, isReportOwner, setReportStatus } from "@/services/reports";
 import type { Report } from "@/types";
 import { Button, LinkButton } from "@/components/ui/Button";
+import { useAuth } from "@/contexts/AuthContext";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 10 },
@@ -14,29 +15,39 @@ const fadeUp = {
 export default function ReportDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [isOwner, setIsOwner] = useState(false);
 
   useEffect(() => {
-    loadReport();
-  }, [id]);
+    let active = true;
+    void loadReport(active);
+    return () => { active = false; };
+  }, [id, user?.id]);
 
-  async function loadReport() {
+  async function loadReport(active: boolean) {
     setLoading(true);
     setError(null);
-    const { data, error } = await getReport(id!);
+    setImageUrl(null);
+    const { data, error } = await getReport(id ?? "");
+    if (!active) return;
     if (error) {
       setError(error.message);
-    } else {
-      setReport(data ?? null);
-      if (data?.image_path) {
-        const { data: urlData } = await getImageUrl(data.image_path);
-        setImageUrl(urlData ?? null);
-      }
+      setReport(null);
+      setLoading(false);
+      return;
     }
+    setReport(data);
+    if (data?.image_path) {
+      const { data: urlData } = await getImageUrl(data.image_path);
+      if (active) setImageUrl(urlData);
+    }
+    const owner = user && data ? await isReportOwner(data.id) : false;
+    if (active) setIsOwner(owner);
     setLoading(false);
   }
 
@@ -127,12 +138,17 @@ export default function ReportDetail() {
               <h3 className="text-sm font-semibold text-slate-900">How to connect</h3>
             </div>
             <p className="text-sm text-slate-600 mb-4">
-              Contact details are not shown publicly. If you believe this is your
-              item, use the button below to request contact. The reporter will be
-              notified and can reach out to you.
+              Contact details are private. Compare this report with the opposite
+              report type to look for a possible match.
             </p>
 
-            <ActionButtons report={report} />
+            {isOwner ? (
+              <ManageReport
+                report={report}
+                onStatusChange={(status) => setReport({ ...report, status })}
+                onDeleted={() => navigate("/", { replace: true })}
+              />
+            ) : <ActionButtons />}
           </div>
 
           {/* Note about AI matching */}
@@ -161,22 +177,54 @@ function DetailRow({ label, value, icon }: { label: string; value: string; icon?
   );
 }
 
-function ActionButtons({ report }: { report: Report }) {
+function ManageReport({ report, onStatusChange, onDeleted }: {
+  report: Report;
+  onStatusChange: (status: "open" | "closed") => void;
+  onDeleted: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggleStatus() {
+    setBusy(true);
+    setError(null);
+    const nextStatus = report.status === "closed" ? "open" : "closed";
+    const result = await setReportStatus(report.id, nextStatus);
+    setBusy(false);
+    if (result) setError(result.message);
+    else onStatusChange(nextStatus);
+  }
+
+  async function removeReport() {
+    if (!window.confirm("Delete this report and its photo? This cannot be undone.")) return;
+    setBusy(true);
+    setError(null);
+    const result = await deleteReport(report.id);
+    setBusy(false);
+    if (result) setError(result.message);
+    else onDeleted();
+  }
+
   return (
-    <div className="flex flex-col sm:flex-row gap-3">
+    <div>
+      {error && <p className="mb-3 text-sm text-lost-700" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-3">
+        <LinkButton href={`/reports/${report.id}/edit`} variant="outline"><Pencil className="mr-2 h-4 w-4" />Edit report</LinkButton>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void toggleStatus()}>{report.status === "closed" ? "Reopen report" : "Close report"}</Button>
+        <Button type="button" variant="danger" disabled={busy} onClick={() => void removeReport()}><Trash2 className="mr-2 h-4 w-4" />Delete report</Button>
+      </div>
+    </div>
+  );
+}
+
+function ActionButtons() {
+  return (
+    <div>
       <LinkButton
-        href={`mailto:?subject=FoundIt%20report%20#${report.id}`}
+        href="/matches"
         variant="outline"
-        className="flex-1"
       >
-        <Mail className="h-4 w-4 mr-2" /> Contact via email
-      </LinkButton>
-      <LinkButton
-        href={`sms:?body=FoundIt%20report%20#${report.id}`}
-        variant="outline"
-        className="flex-1"
-      >
-        <Phone className="h-4 w-4 mr-2" /> Contact via message
+        <Sparkles className="h-4 w-4 mr-2" /> Find possible matches
       </LinkButton>
     </div>
   );

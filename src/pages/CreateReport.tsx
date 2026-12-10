@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { ArrowLeft, Image as ImageIcon, AlertTriangle, CheckCircle } from "lucide-react";
-import { createReport } from "@/services/reports";
+import { createReport, getImageUrl, updateReport } from "@/services/reports";
 import { validateReport, validateImageFile, CATEGORIES } from "@/lib/validation";
-import type { NewReportInput } from "@/types";
+import type { Report, NewReportInput } from "@/types";
 import { Button, LinkButton } from "@/components/ui/Button";
 
-export default function CreateReport() {
+export default function CreateReport({ editingReport }: { editingReport?: Report }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const isEditing = Boolean(editingReport);
 
   const [form, setForm] = useState<{
     report_type: "lost" | "found";
@@ -19,22 +20,35 @@ export default function CreateReport() {
     location_text: string;
     incident_date: string;
   }>({
-    report_type: searchParams.get("type") === "found" ? "found" : "lost",
-    title: "",
-    category: "",
-    description: "",
-    location_text: "",
-    incident_date: "",
+    report_type: editingReport?.report_type ?? (searchParams.get("type") === "found" ? "found" : "lost"),
+    title: editingReport?.title ?? "",
+    category: editingReport?.category ?? "",
+    description: editingReport?.description ?? "",
+    location_text: editingReport?.location_text ?? "",
+    incident_date: editingReport?.incident_date ?? "",
   });
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState<boolean>(false);
+  const [savedReport, setSavedReport] = useState<Report | null>(null);
+  const userChangedImage = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    if (editingReport?.image_path) {
+      void getImageUrl(editingReport.image_path).then(({ data }) => {
+        if (active && !userChangedImage.current) setImagePreview(data);
+      });
+    }
+    return () => { active = false; };
+  }, [editingReport?.image_path]);
 
   useEffect(() => {
     return () => {
-      if (imagePreview) URL.revokeObjectURL(imagePreview);
+      if (imagePreview?.startsWith("blob:")) URL.revokeObjectURL(imagePreview);
     };
   }, [imagePreview]);
 
@@ -60,13 +74,18 @@ export default function CreateReport() {
       return;
     }
     setImageFile(file);
+    userChangedImage.current = true;
     setImagePreview(URL.createObjectURL(file));
+    setRemoveExistingImage(false);
+    e.currentTarget.value = "";
     setSubmitError(null);
   }
 
   function removeImage() {
+    userChangedImage.current = true;
     setImageFile(null);
     setImagePreview(null);
+    setRemoveExistingImage(Boolean(editingReport?.image_path));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -81,7 +100,9 @@ export default function CreateReport() {
 
     setSubmitting(true);
     const input: NewReportInput = { ...form, image_file: imageFile };
-    const { data, error } = await createReport(input);
+    const { data, error } = isEditing && editingReport
+      ? await updateReport(editingReport.id, { ...input, remove_image: removeExistingImage })
+      : await createReport(input);
     setSubmitting(false);
 
     if (error) {
@@ -90,6 +111,7 @@ export default function CreateReport() {
     }
 
     if (data) {
+      setSavedReport(data);
       setSuccess(true);
     }
   }
@@ -105,13 +127,13 @@ export default function CreateReport() {
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 mb-4">
             <CheckCircle className="h-10 w-10 text-green-600" />
           </div>
-          <h3 className="text-lg font-bold text-slate-900">Report submitted</h3>
-          <p className="mt-2 text-green-700">Your report has been saved and is now visible to others.</p>
+          <h3 className="text-lg font-bold text-slate-900">{isEditing ? "Report updated" : "Report submitted"}</h3>
+          <p className="mt-2 text-green-700">{isEditing ? "Your changes have been saved." : "Your report has been saved and is now visible to others."}</p>
           <div className="mt-6 flex gap-3">
-            <LinkButton href="/" variant="outline" className="text-sm">
-              Browse reports
+            <LinkButton href={savedReport ? `/reports/${savedReport.id}` : "/"} variant="outline" className="text-sm">
+              {savedReport ? "View report" : "Browse reports"}
             </LinkButton>
-            <Button onClick={() => navigate("/create")}>Report another item</Button>
+            {!isEditing && <Button onClick={() => navigate("/create")}>Report another item</Button>}
           </div>
         </motion.div>
       </div>
@@ -130,7 +152,7 @@ export default function CreateReport() {
         className="card p-6 sm:p-8"
       >
         <h2 className="text-xl font-bold text-slate-900 mb-2">
-          Report a {form.report_type} item
+          {isEditing ? "Edit report" : `Report a ${form.report_type} item`}
         </h2>
         <p className="text-slate-500 mb-6">Tell us what happened so someone can match it.</p>
 
@@ -211,25 +233,10 @@ export default function CreateReport() {
           <div>
             <label className="label">Optional photo</label>
             <div className="relative flex items-center gap-3">
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={handleImageChange}
-                className="sr-only"
-              />
               <button type="button" onClick={() => document.getElementById("image-input")!.click()} className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600 hover:border-brand-500 hover:text-brand-600 transition-colors">
                 <ImageIcon className="h-4 w-4" /> Choose image
               </button>
-              <input id="image-input" type="file" accept="image/*" style={{ display: "none" }} onChange={handleImageChange} />
-              {imageFile && (
-                <button
-                  type="button"
-                  onClick={removeImage}
-                  className="ml-2 text-xs text-slate-500 hover:text-lost-600 underline"
-                >
-                  Remove
-                </button>
-              )}
+              <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={handleImageChange} />
             </div>
             {imagePreview && (
               <div className="mt-3 relative rounded-lg overflow-hidden border border-slate-200">
@@ -239,12 +246,12 @@ export default function CreateReport() {
                 </button>
               </div>
             )}
-            <p className="mt-1 helper">JPEG, PNG, WebP or GIF. Max 5 MB.</p>
+            <p className="mt-1 helper">Item photos only; avoid faces and identity documents. JPEG, PNG, WebP or GIF, up to 5 MB.</p>
           </div>
 
           <div className="pt-4 flex gap-3">
-            <Button type="submit" variant="primary" disabled={submitting} loading={submitting} className="flex-1">
-              Publish report
+              <Button type="submit" variant="primary" disabled={submitting} loading={submitting} className="flex-1">
+              {isEditing ? "Save changes" : "Publish report"}
             </Button>
             <Button type="button" variant="outline" onClick={() => navigate("/")} disabled={submitting}>
               Cancel

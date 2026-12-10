@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type { Report, NewReportInput } from "@/types";
+import { validateImageFile, validateReport } from "@/lib/validation";
 
 const PUBLIC_REPORT_FIELDS = "id,report_type,title,category,description,location_text,incident_date,image_path,status,created_at,updated_at";
 
@@ -10,6 +11,10 @@ export class ReportsServiceError extends Error {
     this.name = "ReportsServiceError";
     this.status = status;
   }
+}
+
+export interface UpdateReportInput extends NewReportInput {
+  remove_image: boolean;
 }
 
 import { type SupabaseClient } from "@supabase/supabase-js";
@@ -104,7 +109,7 @@ export async function getReport(id: string): Promise<{
   }
 }
 
-export async function createReport(input: NewReportInput): Promise<{
+export async function getOwnedReport(id: string): Promise<{
   data: Report | null;
   error: ReportsServiceError | null;
 }> {
@@ -112,8 +117,44 @@ export async function createReport(input: NewReportInput): Promise<{
   try {
     const { data: authData, error: authError } = await client.auth.getUser();
     if (authError) throw new ReportsServiceError(authError.message);
+    if (!authData.user) throw new ReportsServiceError("Sign in to manage this report.", 401);
+
+    const { data, error } = await client
+      .from("reports")
+      .select(PUBLIC_REPORT_FIELDS)
+      .eq("id", id)
+      .eq("user_id", authData.user.id)
+      .maybeSingle();
+    if (error) throw new ReportsServiceError(error.message);
+    if (!data) throw new ReportsServiceError("You do not own this report.", 404);
+    return { data: data as Report, error: null };
+  } catch (err) {
+    return { data: null, error: err instanceof ReportsServiceError ? err : new ReportsServiceError(err instanceof Error ? err.message : "Could not load your report.") };
+  }
+}
+
+export async function isReportOwner(id: string): Promise<boolean> {
+  const { data, error } = await getOwnedReport(id);
+  return Boolean(data && !error);
+}
+
+export async function createReport(input: NewReportInput): Promise<{
+  data: Report | null;
+  error: ReportsServiceError | null;
+}> {
+  const client = getClient();
+  let uploadedImagePath: string | null = null;
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) throw new ReportsServiceError(authError.message);
     if (!authData.user) throw new ReportsServiceError("Sign in before publishing a report.", 401);
     const userId = authData.user.id;
+
+    const validation = validateReport(input);
+    if (!validation.valid) throw new ReportsServiceError(validation.errors[0]?.message ?? "Check the report fields.");
+
+    const imageCheck = validateImageFile(input.image_file);
+    if (!imageCheck.valid) throw new ReportsServiceError(imageCheck.error ?? "Invalid image file.");
 
     let image_path: string | null = null;
 
@@ -139,6 +180,7 @@ export async function createReport(input: NewReportInput): Promise<{
         );
       }
       image_path = uploadData.path;
+      uploadedImagePath = image_path;
     }
 
     const { data, error } = await client
@@ -163,6 +205,9 @@ export async function createReport(input: NewReportInput): Promise<{
 
     return { data: (data as Report) ?? null, error: null };
   } catch (err) {
+    if (uploadedImagePath) {
+      await client.storage.from("report-images").remove([uploadedImagePath]).catch(() => undefined);
+    }
     if (err instanceof ReportsServiceError) return { data: null, error: err };
     return {
       data: null,
@@ -174,14 +219,125 @@ export async function createReport(input: NewReportInput): Promise<{
   }
 }
 
+export async function updateReport(id: string, input: UpdateReportInput): Promise<{
+  data: Report | null;
+  error: ReportsServiceError | null;
+}> {
+  const client = getClient();
+  let uploadedImagePath: string | null = null;
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) throw new ReportsServiceError(authError.message);
+    if (!authData.user) throw new ReportsServiceError("Sign in before editing a report.", 401);
+    const userId = authData.user.id;
+
+    const validation = validateReport(input);
+    if (!validation.valid) throw new ReportsServiceError(validation.errors[0]?.message ?? "Check the report fields.");
+    const imageCheck = validateImageFile(input.image_file);
+    if (!imageCheck.valid) throw new ReportsServiceError(imageCheck.error ?? "Invalid image file.");
+
+    const { data: current, error: currentError } = await client
+      .from("reports")
+      .select("image_path")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .single();
+    if (currentError) throw new ReportsServiceError(currentError.message);
+
+    let nextImagePath = current.image_path as string | null;
+    if (input.image_file) {
+      const extensionByType: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+      const fileName = `${userId}/${crypto.randomUUID()}.${extensionByType[input.image_file.type] ?? "img"}`;
+      const { data: upload, error: uploadError } = await client.storage.from("report-images").upload(fileName, input.image_file, { cacheControl: "3600", upsert: false });
+      if (uploadError) throw new ReportsServiceError(uploadError.message);
+      nextImagePath = upload.path;
+      uploadedImagePath = upload.path;
+    } else if (input.remove_image) {
+      nextImagePath = null;
+    }
+
+    const { data, error } = await client
+      .from("reports")
+      .update({
+        report_type: input.report_type,
+        title: input.title.trim(),
+        category: input.category.trim(),
+        description: input.description.trim(),
+        location_text: input.location_text.trim(),
+        incident_date: input.incident_date,
+        image_path: nextImagePath,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select(PUBLIC_REPORT_FIELDS)
+      .single();
+    if (error) throw new ReportsServiceError(error.message);
+
+    if (current.image_path && current.image_path !== nextImagePath) {
+      await client.storage.from("report-images").remove([current.image_path]);
+    }
+    return { data: data as Report, error: null };
+  } catch (err) {
+    if (uploadedImagePath) await client.storage.from("report-images").remove([uploadedImagePath]).catch(() => undefined);
+    return { data: null, error: err instanceof ReportsServiceError ? err : new ReportsServiceError(err instanceof Error ? err.message : "Could not update the report.") };
+  }
+}
+
+export async function setReportStatus(id: string, status: "open" | "closed"): Promise<ReportsServiceError | null> {
+  const client = getClient();
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) throw new ReportsServiceError(authError.message);
+    if (!authData.user) throw new ReportsServiceError("Sign in before changing report status.", 401);
+    const { error } = await client
+      .from("reports")
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", authData.user.id)
+      .select("id")
+      .single();
+    if (error) throw new ReportsServiceError(error.message);
+    return null;
+  } catch (err) {
+    return err instanceof ReportsServiceError ? err : new ReportsServiceError(err instanceof Error ? err.message : "Could not change the report status.");
+  }
+}
+
+export async function deleteReport(id: string): Promise<ReportsServiceError | null> {
+  const client = getClient();
+  try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) throw new ReportsServiceError(authError.message);
+    if (!authData.user) throw new ReportsServiceError("Sign in before deleting a report.", 401);
+    const { data: current, error: currentError } = await client
+      .from("reports")
+      .select("image_path")
+      .eq("id", id)
+      .eq("user_id", authData.user.id)
+      .single();
+    if (currentError) throw new ReportsServiceError(currentError.message);
+    const { error } = await client.from("reports").delete().eq("id", id).eq("user_id", authData.user.id).select("id").single();
+    if (error) throw new ReportsServiceError(error.message);
+    if (current.image_path) {
+      const { error: imageError } = await client.storage.from("report-images").remove([current.image_path]);
+      if (imageError) throw new ReportsServiceError("The report was deleted, but its photo could not be removed.");
+    }
+    return null;
+  } catch (err) {
+    return err instanceof ReportsServiceError ? err : new ReportsServiceError(err instanceof Error ? err.message : "Could not delete the report.");
+  }
+}
+
 export async function getImageUrl(path: string): Promise<{
   data: string | null;
   error: ReportsServiceError | null;
 }> {
   const client = getClient();
   try {
-    const { data } = client.storage.from("report-images").getPublicUrl(path);
-    return { data: data.publicUrl, error: null };
+    const { data, error } = await client.storage.from("report-images").createSignedUrl(path, 3600);
+    if (error) throw new ReportsServiceError(error.message);
+    return { data: data.signedUrl, error: null };
   } catch (err) {
     return {
       data: null,

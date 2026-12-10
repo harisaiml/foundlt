@@ -30,8 +30,8 @@ A focused lost-and-found platform that helps people reconnect lost items with th
    ```
    cp .env.example .env
    ```
-2. Run the migrations in order in the Supabase SQL Editor: `001_initial_schema.sql`, then `002_auth_ownership.sql`.
-3. Create a Storage bucket named `report-images` (images only, 5 MB max).
+2. Run `supabase/migrations/001_initial_schema.sql` in the Supabase SQL Editor.
+3. Ensure a private Storage bucket named `report-images` exists, then run `002_auth_ownership.sql` and `003_private_report_images.sql` in order. The third migration sets the bucket to private and enforces image MIME types and the 5 MB size limit.
 4. Install and run:
    ```
    npm install
