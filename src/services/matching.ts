@@ -1,4 +1,5 @@
-import type { MatchResponse, MatchSuggestion, Report } from "@/types";
+import type { MatchResponse, MatchSuggestion } from "@/types";
+import { supabase } from "@/lib/supabase";
 
 const MATCH_API = "/api/match";
 
@@ -15,20 +16,19 @@ export class MatchingError extends Error {
 
 export async function requestMatches(
   reportId: string,
-  targetReport: Report,
-  candidates: Report[],
 ): Promise<{ matches: MatchSuggestion[]; error: MatchingError | null; aiUsed: boolean }> {
-  const candidateIds = candidates.map((c) => c.id);
+  if (!supabase) {
+    return { matches: [], error: new MatchingError("Matching requires a configured account."), aiUsed: false };
+  }
   try {
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !session?.access_token) {
+      return { matches: [], error: new MatchingError("Sign in to find possible matches", 401), aiUsed: false };
+    }
     const res = await fetch(MATCH_API, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        report_id: reportId,
-        candidate_ids: candidateIds,
-        target_report: targetReport,
-        candidates,
-      }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ report_id: reportId }),
     });
 
     if (!res.ok) {
@@ -51,6 +51,30 @@ export async function requestMatches(
       error: new MatchingError(err instanceof Error ? err.message : "Matching service unavailable"),
       aiUsed: false,
     };
+  }
+}
+
+export async function reviewMatch(
+  reportId: string,
+  matchId: string,
+  decision: "confirmed" | "rejected",
+): Promise<MatchingError | null> {
+  if (!supabase) return new MatchingError("Matching requires a configured account.");
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return new MatchingError("Sign in to review this suggestion", 401);
+    const response = await fetch(MATCH_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ action: "review", report_id: reportId, match_id: matchId, decision }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      return new MatchingError(body.error ?? `Server error (${response.status})`, response.status);
+    }
+    return null;
+  } catch (error) {
+    return new MatchingError(error instanceof Error ? error.message : "Unable to save review");
   }
 }
 

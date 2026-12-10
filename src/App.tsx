@@ -46,7 +46,9 @@ function AnimatedRoutes() {
               <Route path="/reports/:id/edit" element={<EditReport />} />
             </Route>
             <Route path="/reports/:id" element={<ReportDetail />} />
-            <Route path="/matches" element={<Matches />} />
+            <Route element={<RequireAuth />}>
+              <Route path="/matches" element={<Matches />} />
+            </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

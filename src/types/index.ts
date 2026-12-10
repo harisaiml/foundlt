@@ -30,14 +30,16 @@ export interface NewReportInput {
 }
 
 export interface MatchSuggestion {
+  suggestion_id?: string;
   candidate_report_id: string;
   confidence: ConfidenceBand;
   reason: string;
+  review_status?: "pending" | "confirmed" | "rejected";
+  source?: "ai" | "heuristic";
 }
 
 export interface MatchRequest {
   report_id: string;
-  candidate_ids: string[];
 }
 
 export interface MatchResponse {

@@ -2,13 +2,14 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, List, Sparkles, ShieldAlert, Clock } from "lucide-react";
-import { listReports } from "@/services/reports";
+import { listOwnedReports, listReports } from "@/services/reports";
 import {
   requestMatches,
+  reviewMatch,
   confidenceBadgeClass,
   confidenceLabel,
 } from "@/services/matching";
-import type { Report } from "@/types";
+import type { MatchSuggestion, Report } from "@/types";
 import { Button } from "@/components/ui/Button";
 
 const fadeUp = {
@@ -17,15 +18,10 @@ const fadeUp = {
 };
 
 const itemTypeLabel = (t: string) => (t === "lost" ? "Lost" : "Found");
-const oppositeType = (t: string) => (t === "lost" ? "found" : "lost");
 
 interface MatchResult {
-  suggestion: {
-    candidate_report_id: string;
-    confidence: "low" | "medium" | "high";
-    reason: string;
-  };
-  report: Report | null;
+  suggestion: MatchSuggestion;
+  report: Pick<Report, "id" | "title" | "category" | "location_text"> | null;
 }
 
 export default function Matches() {
@@ -34,10 +30,12 @@ export default function Matches() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Report | null>(null);
+  const [candidateReports, setCandidateReports] = useState<Report[]>([]);
   const [matching, setMatching] = useState(false);
   const [matches, setMatches] = useState<MatchResult[] | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
   const [aiUsed, setAiUsed] = useState(false);
+  const [reviewing, setReviewing] = useState<string | null>(null);
 
   useEffect(() => {
     loadReports();
@@ -45,11 +43,16 @@ export default function Matches() {
 
   async function loadReports() {
     setLoading(true);
-    const { data, error } = await listReports({ limit: 100 });
+    const [owned, publicResult] = await Promise.all([
+      listOwnedReports({ status: "active", limit: 100 }),
+      listReports({ limit: 100 }),
+    ]);
+    const { data, error } = owned;
     if (error) {
       setError(error.message);
     } else {
-      setReports(data ?? []);
+      setReports((data ?? []).filter((report) => report.status === "open"));
+      setCandidateReports(publicResult.data);
     }
     setLoading(false);
   }
@@ -61,22 +64,9 @@ export default function Matches() {
   }
 
   async function requestMatchFor(report: Report) {
-    const candidates = reports.filter(
-      (r) => r.report_type === oppositeType(report.report_type) && r.id !== report.id,
-    );
-    if (candidates.length === 0) {
-      setMatches([]);
-      setMatchError(null);
-      return;
-    }
-
     setMatching(true);
     setMatchError(null);
-    const { matches: suggestions, error, aiUsed } = await requestMatches(
-      report.id,
-      report,
-      candidates,
-    );
+    const { matches: suggestions, error, aiUsed } = await requestMatches(report.id);
     setMatching(false);
     setAiUsed(aiUsed);
 
@@ -87,10 +77,23 @@ export default function Matches() {
     }
 
     const enriched: MatchResult[] = suggestions.map((s) => {
-      const candidate = candidates.find((c) => c.id === s.candidate_report_id);
-      return { suggestion: s, report: candidate ?? null };
+      const candidate = (s as MatchSuggestion & { candidate?: MatchResult["report"] }).candidate
+        ?? candidateReports.find((c) => c.id === s.candidate_report_id)
+        ?? null;
+      return { suggestion: s, report: candidate };
     });
     setMatches(enriched);
+  }
+
+  async function submitReview(match: MatchResult, decision: "confirmed" | "rejected") {
+    if (!selected || !match.suggestion.suggestion_id) return;
+    setReviewing(match.suggestion.suggestion_id);
+    const reviewError = await reviewMatch(selected.id, match.suggestion.suggestion_id, decision);
+    if (reviewError) setMatchError(reviewError.message);
+    else setMatches((current) => current?.map((item) => item === match
+      ? { ...item, suggestion: { ...item.suggestion, review_status: decision } }
+      : item) ?? null);
+    setReviewing(null);
   }
 
   if (loading) {
@@ -219,7 +222,12 @@ export default function Matches() {
                   </span>
                 </div>
                 {matches.map((m) => (
-                  <MatchCard key={m.suggestion.candidate_report_id} match={m} />
+                  <MatchCard
+                    key={m.suggestion.suggestion_id ?? m.suggestion.candidate_report_id}
+                    match={m}
+                    busy={reviewing === m.suggestion.suggestion_id}
+                    onReview={(decision) => submitReview(m, decision)}
+                  />
                 ))}
               </>
             ) : matches && matches.length === 0 ? (
@@ -281,7 +289,11 @@ function ReportPicker({
   );
 }
 
-function MatchCard({ match }: { match: MatchResult }) {
+function MatchCard({ match, busy, onReview }: {
+  match: MatchResult;
+  busy: boolean;
+  onReview: (decision: "confirmed" | "rejected") => void;
+}) {
   const { suggestion, report: candidate } = match;
   return (
     <motion.div
@@ -315,6 +327,17 @@ function MatchCard({ match }: { match: MatchResult }) {
       <div className="mt-4 text-xs text-slate-500 flex items-center gap-1">
         <span className="font-semibold text-slate-700">⚠</span>
         Possible match — verify with the reporter before assuming ownership.
+      </div>
+      <div className="mt-4 flex items-center gap-2">
+        {suggestion.review_status === "pending" ? (
+          <>
+            <Button size="sm" onClick={() => onReview("confirmed")} disabled={busy}>This may be mine</Button>
+            <Button size="sm" variant="outline" onClick={() => onReview("rejected")} disabled={busy}>Not a match</Button>
+            {busy && <span className="text-xs text-slate-500">Saving…</span>}
+          </>
+        ) : (
+          <span className="text-xs font-medium text-slate-600">Your review: {suggestion.review_status}</span>
+        )}
       </div>
     </motion.div>
   );
