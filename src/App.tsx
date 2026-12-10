@@ -5,6 +5,10 @@ import Home from "@/pages/Home";
 import CreateReport from "@/pages/CreateReport";
 import ReportDetail from "@/pages/ReportDetail";
 import Matches from "@/pages/Matches";
+import Auth from "@/pages/Auth";
+import PasswordReset from "@/pages/PasswordReset";
+import RequireAuth from "@/components/auth/RequireAuth";
+import { AuthProvider } from "@/contexts/AuthContext";
 
 const pageVariants = {
   initial: { opacity: 0, y: 10 },
@@ -30,7 +34,13 @@ function AnimatedRoutes() {
         <main className="pt-4">
           <Routes location={location}>
             <Route path="/" element={<Home />} />
-            <Route path="/create" element={<CreateReport />} />
+            <Route path="/login" element={<Auth />} />
+            <Route path="/register" element={<Auth />} />
+            <Route path="/forgot-password" element={<PasswordReset />} />
+            <Route path="/reset-password" element={<PasswordReset />} />
+            <Route element={<RequireAuth />}>
+              <Route path="/create" element={<CreateReport />} />
+            </Route>
             <Route path="/reports/:id" element={<ReportDetail />} />
             <Route path="/matches" element={<Matches />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -43,8 +53,10 @@ function AnimatedRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AnimatedRoutes />
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <AnimatedRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

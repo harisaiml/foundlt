@@ -16,7 +16,7 @@ export interface Report {
   status: ReportStatus;
   created_at: string;
   updated_at: string;
-  user_id: string | null;
+  user_id?: string | null;
 }
 
 export interface NewReportInput {

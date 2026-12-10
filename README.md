@@ -30,7 +30,7 @@ A focused lost-and-found platform that helps people reconnect lost items with th
    ```
    cp .env.example .env
    ```
-2. Run the migration in `supabase/migrations/001_initial_schema.sql` in the Supabase SQL Editor.
+2. Run the migrations in order in the Supabase SQL Editor: `001_initial_schema.sql`, then `002_auth_ownership.sql`.
 3. Create a Storage bucket named `report-images` (images only, 5 MB max).
 4. Install and run:
    ```
@@ -39,6 +39,8 @@ A focused lost-and-found platform that helps people reconnect lost items with th
    ```
 
 The app runs on `http://localhost:5173`.
+
+Email/password registration, sign-in, sign-out, and password reset use Supabase Auth. Email sign-up is enabled in the connected project and email confirmation is required. Add your local and production app URLs to Supabase Auth's allowed redirect URLs. Password reset redirects to `/reset-password`. New reports require a signed-in user; existing rows with no `user_id` remain public and read-only after migration `002_auth_ownership.sql` is applied.
 
 ## Matching (Nemotron)
 

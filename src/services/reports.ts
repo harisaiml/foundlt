@@ -1,6 +1,8 @@
 import { supabase } from "@/lib/supabase";
 import type { Report, NewReportInput } from "@/types";
 
+const PUBLIC_REPORT_FIELDS = "id,report_type,title,category,description,location_text,incident_date,image_path,status,created_at,updated_at";
+
 export class ReportsServiceError extends Error {
   public readonly status?: number;
   constructor(message: string, status?: number) {
@@ -36,7 +38,7 @@ export async function listReports({
   try {
     let query = client
       .from("reports")
-      .select("*")
+      .select(PUBLIC_REPORT_FIELDS)
       .order("created_at", { ascending: false })
       .limit(limit);
 
@@ -84,7 +86,7 @@ export async function getReport(id: string): Promise<{
   try {
     const { data, error } = await client
       .from("reports")
-      .select("*")
+      .select(PUBLIC_REPORT_FIELDS)
       .eq("id", id)
       .single();
 
@@ -108,6 +110,11 @@ export async function createReport(input: NewReportInput): Promise<{
 }> {
   const client = getClient();
   try {
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) throw new ReportsServiceError(authError.message);
+    if (!authData.user) throw new ReportsServiceError("Sign in before publishing a report.", 401);
+    const userId = authData.user.id;
+
     let image_path: string | null = null;
 
     if (input.image_file) {
@@ -117,7 +124,7 @@ export async function createReport(input: NewReportInput): Promise<{
         "image/webp": "webp",
         "image/gif": "gif",
       };
-      const fileName = `${crypto.randomUUID()}.${extensionByType[input.image_file.type] ?? "img"}`;
+      const fileName = `${userId}/${crypto.randomUUID()}.${extensionByType[input.image_file.type] ?? "img"}`;
       const { data: uploadData, error: uploadError } = await client.storage
         .from("report-images")
         .upload(fileName, input.image_file, {
@@ -146,9 +153,10 @@ export async function createReport(input: NewReportInput): Promise<{
           incident_date: input.incident_date,
           image_path,
           status: "open",
+          user_id: userId,
         },
       ])
-      .select()
+      .select(PUBLIC_REPORT_FIELDS)
       .single();
 
     if (error) throw new ReportsServiceError(error.message);

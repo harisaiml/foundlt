@@ -1,6 +1,9 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import { useState } from "react";
 import { Search, LayoutDashboard, PlusCircle, Mail } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { signOut } from "@/services/auth";
 
 const navItems = [
   { href: "/", label: "Home", icon: LayoutDashboard },
@@ -11,6 +14,17 @@ const navItems = [
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, loading } = useAuth();
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  async function handleSignOut() {
+    setAuthError(null);
+    try {
+      await signOut();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Could not sign out. Please try again.");
+    }
+  }
 
   return (
     <motion.nav
@@ -54,13 +68,25 @@ export default function Navbar() {
             <button onClick={() => navigate("/?focus=search")} className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">
               <Search className="h-4 w-4" /> Search
             </button>
-            <Link to="/create">
-              <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 shadow-sm">
-                <PlusCircle className="h-4 w-4" /> Report item
-              </button>
-            </Link>
+            {!loading && (user ? (
+              <div className="flex items-center gap-3">
+                <span className="hidden lg:block max-w-40 truncate text-xs text-slate-500">{user.email}</span>
+                <button type="button" onClick={() => void handleSignOut()} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Sign out</button>
+                <Link to="/create" className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700">
+                  <PlusCircle className="h-4 w-4" /> Report item
+                </Link>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Link to="/login" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Sign in</Link>
+                <Link to="/register" className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700">
+                  <PlusCircle className="h-4 w-4" /> Create account
+                </Link>
+              </div>
+            ))}
           </div>
         </div>
+        {authError && <p role="alert" className="pb-2 text-right text-xs text-lost-700">{authError}</p>}
       </div>
     </motion.nav>
   );
