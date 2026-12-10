@@ -25,6 +25,20 @@ create policy "Report owners can view related match suggestions"
     )
   );
 
+-- A restrictive boundary also constrains any additional permissive SELECT policies
+-- that may have been created manually in the connected project.
+drop policy if exists "Match suggestions owner access boundary" on public.match_suggestions;
+create policy "Match suggestions owner access boundary"
+  on public.match_suggestions as restrictive for select to public
+  using (
+    (select auth.uid()) is not null
+    and exists (
+      select 1 from public.reports r
+      where r.user_id = (select auth.uid())
+        and r.id in (lost_report_id, found_report_id)
+    )
+  );
+
 -- Writes and review updates are performed only by the authenticated server function
 -- using the service-role key after checking the user's report ownership.
 revoke insert, update, delete on public.match_suggestions from anon, authenticated;
