@@ -6,6 +6,7 @@ import { deleteReport, getReport, getImageUrl, isReportOwner, setReportStatus } 
 import type { Report } from "@/types";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
+import { createClaim } from "@/services/claims";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 10 },
@@ -148,7 +149,7 @@ export default function ReportDetail() {
                 onStatusChange={(status) => setReport({ ...report, status })}
                 onDeleted={() => navigate("/", { replace: true })}
               />
-            ) : <ActionButtons />}
+            ) : <ActionButtons report={report} signedIn={Boolean(user)} />}
           </div>
 
           {/* Note about AI matching */}
@@ -217,15 +218,43 @@ function ManageReport({ report, onStatusChange, onDeleted }: {
   );
 }
 
-function ActionButtons() {
+function ActionButtons({ report, signedIn }: { report: Report; signedIn: boolean }) {
+  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSending(true);
+    setError(null);
+    setFeedback(null);
+    const result = await createClaim(report.id, message);
+    setSending(false);
+    if (result.error) setError(result.error);
+    else {
+      setMessage("");
+      setFeedback("Request sent. Check your private Requests inbox for updates.");
+    }
+  }
+
   return (
     <div>
-      <LinkButton
-        href="/matches"
-        variant="outline"
-      >
-        <Sparkles className="h-4 w-4 mr-2" /> Find possible matches
-      </LinkButton>
+      {report.status === "open" && (signedIn ? (
+        <form onSubmit={submit} className="max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <h4 className="font-semibold text-slate-900">Interested in this report?</h4>
+          <p className="mt-1 text-sm text-slate-600">Send a private in-app request to the reporter. Do not include phone numbers or email addresses.</p>
+          <label className="mt-3 block text-xs font-medium text-slate-600" htmlFor="claim-message">Optional note</label>
+          <textarea id="claim-message" className="input mt-1 min-h-20 w-full resize-y" maxLength={500} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Share a detail that helps the reporter identify your connection." />
+          {error && <p className="mt-2 text-sm text-lost-700" role="alert">{error}</p>}
+          {feedback && <p className="mt-2 text-sm text-found-700" role="status">{feedback}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-3"><Button type="submit" size="sm" loading={sending}>Send private request</Button><LinkButton href="/matches" size="sm" variant="outline"><Sparkles className="mr-2 h-4 w-4" />Find possible matches</LinkButton></div>
+        </form>
+      ) : <div className="flex flex-wrap items-center gap-3">
+        <Link to="/login" state={{ from: { pathname: `/reports/${report.id}` } }} className="text-sm font-medium text-brand-700 hover:underline">Sign in to contact the reporter</Link>
+        <LinkButton href="/matches" variant="outline"><Sparkles className="mr-2 h-4 w-4" />Find possible matches</LinkButton>
+      </div>)}
+      {report.status !== "open" && <p className="text-sm text-slate-500">This report is no longer open for new requests.</p>}
     </div>
   );
 }

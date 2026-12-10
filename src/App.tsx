@@ -9,6 +9,7 @@ import Auth from "@/pages/Auth";
 import PasswordReset from "@/pages/PasswordReset";
 import EditReport from "@/pages/EditReport";
 import Dashboard from "@/pages/Dashboard";
+import ClaimInbox from "@/pages/ClaimInbox";
 import RequireAuth from "@/components/auth/RequireAuth";
 import { AuthProvider } from "@/contexts/AuthContext";
 
@@ -42,6 +43,7 @@ function AnimatedRoutes() {
             <Route path="/reset-password" element={<PasswordReset />} />
             <Route element={<RequireAuth />}>
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/requests" element={<ClaimInbox />} />
               <Route path="/create" element={<CreateReport />} />
               <Route path="/reports/:id/edit" element={<EditReport />} />
             </Route>

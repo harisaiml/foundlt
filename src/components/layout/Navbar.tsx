@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useState } from "react";
-import { Search, LayoutDashboard, PlusCircle, Mail, UserRound } from "lucide-react";
+import { Search, LayoutDashboard, PlusCircle, Mail, UserRound, Inbox } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { signOut } from "@/services/auth";
 
@@ -17,7 +17,7 @@ export default function Navbar() {
   const { user, loading } = useAuth();
   const [authError, setAuthError] = useState<string | null>(null);
   const visibleNavItems = user
-    ? [...navItems, { href: "/dashboard", label: "My reports", icon: UserRound }]
+    ? [...navItems, { href: "/dashboard", label: "My reports", icon: UserRound }, { href: "/requests", label: "Requests", icon: Inbox }]
     : navItems;
 
   async function handleSignOut() {

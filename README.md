@@ -34,7 +34,8 @@ A focused lost-and-found platform that helps people reconnect lost items with th
 2. Run `supabase/migrations/001_initial_schema.sql` in the Supabase SQL Editor.
 3. Ensure a private Storage bucket named `report-images` exists, then run `002_auth_ownership.sql` and `003_private_report_images.sql` in order. The third migration sets the bucket to private and enforces image MIME types and the 5 MB size limit.
 4. Run `supabase/migrations/004_secure_match_suggestions.sql` to enable private, persisted suggestions and owner review states.
-5. Install and run:
+5. Run `supabase/migrations/005_private_claim_handoff.sql` for requester/owner-only in-app claims.
+6. Install and run:
    ```
    npm install
    npm run dev
@@ -47,6 +48,8 @@ Email/password registration, sign-in, sign-out, and password reset use Supabase 
 ## Matching (Nemotron)
 
 Matching requires the server-only `SUPABASE_SERVICE_ROLE_KEY` so the Vercel function can load trusted candidates and persist results after verifying the user's access token. This key bypasses database RLS: keep it only in server environment settings and never expose or commit it. Set `NVIDIA_API_KEY` to enable Nemotron; without it, the endpoint uses a clearly labeled heuristic fallback. Matching runs only for a signed-in user's own open report. Suggestions are persisted, and each report owner reviews only their side. The default model is `nvidia/nemotron-3.5-bolt-e4b`; override it with `NVIDIA_NEMOTRON_MODEL` when needed.
+
+Signed-in users can send an optional private request from an open report. Only the requester and report owner can read it. Owners can mark requests reviewed or closed in the Requests inbox. This is an in-app workflow; it does not send email or SMS notifications. The optional note is limited to 500 characters and should not contain contact details.
 
 For Vercel, configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `NVIDIA_API_KEY` in Project Settings → Environment Variables. Mark the service-role and NVIDIA keys as secrets. Client-side routes are rewritten to `index.html` so report detail links work when opened directly.
 
