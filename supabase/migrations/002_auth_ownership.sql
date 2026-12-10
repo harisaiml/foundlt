@@ -3,6 +3,11 @@
 
 drop policy if exists "Anyone can create a report" on public.reports;
 drop policy if exists "Only the reporter can update their own report" on public.reports;
+-- Make this migration safe to retry when a previous run created some policies
+-- before stopping on an error.
+drop policy if exists "Authenticated users create reports for themselves" on public.reports;
+drop policy if exists "Report owners update their own reports" on public.reports;
+drop policy if exists "Report owners delete their own reports" on public.reports;
 
 create policy "Authenticated users create reports for themselves"
   on public.reports for insert
