@@ -42,7 +42,7 @@ A focused lost-and-found platform that helps people reconnect lost items with th
 
 The app runs on `http://localhost:5173`.
 
-Email/password registration, sign-in, sign-out, and password reset use Supabase Auth. Email sign-up is enabled in the connected project and email confirmation is required. Add your local and production app URLs to Supabase Auth's allowed redirect URLs. Password reset redirects to `/reset-password`. New reports require a signed-in user; existing rows with no `user_id` remain public and read-only after migration `002_auth_ownership.sql` is applied.
+Email/password registration, sign-in, sign-out, and password reset use Supabase Auth. This demo signs users in immediately after registration; in Supabase Auth settings, disable email confirmation for that flow (or keep it enabled and adjust the UI to handle the no-session case). Add your local and production app URLs to Supabase Auth's allowed redirect URLs. Password reset redirects to `/reset-password`. New reports require a signed-in user; existing rows with no `user_id` remain public and read-only after migration `002_auth_ownership.sql` is applied.
 
 ## Matching (Nemotron)
 

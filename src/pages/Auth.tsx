@@ -14,12 +14,10 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setMessage(null);
     if (register && !name.trim()) {
       setError("Enter your name to create an account.");
       return;
@@ -28,11 +26,10 @@ export default function Auth() {
     try {
       if (register) {
         const result = await signUp(name, email, password);
-        if (result.session) {
-          navigate("/", { replace: true });
-        } else {
-          setMessage("Check your email to confirm your account, then sign in.");
+        if (!result.session) {
+          await signIn(email, password);
         }
+        navigate("/", { replace: true });
       } else {
         await signIn(email, password);
         const returnTo = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
@@ -58,7 +55,6 @@ export default function Auth() {
         </p>
 
         {error && <Feedback tone="error">{error}</Feedback>}
-        {message && <Feedback tone="success">{message}</Feedback>}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {register && (
